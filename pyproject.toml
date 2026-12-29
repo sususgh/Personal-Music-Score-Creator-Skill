@@ -1,0 +1,15 @@
+[project]
+name = "personal-music-score-creator"
+version = "0.2.0"
+description = "Hybrid music score and local AI singing creation Skill"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+  "huggingface_hub>=0.23",
+]
+
+[project.optional-dependencies]
+audio = ["soundfile>=0.12", "numpy>=1.24"]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
