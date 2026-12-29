@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin, explicit adapter for the official SoulX-Singer inference CLI."""
+"""Invoke the official SoulX-Singer CLI with validated local paths."""
 from __future__ import annotations
 
 import argparse
@@ -8,19 +8,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-CACHE = Path(os.environ.get("PERSONAL_MUSIC_MODEL_DIR", Path.home() / ".cache" / "personal-music-score-creator"))
+CACHE = Path(os.environ.get(
+    "PERSONAL_MUSIC_MODEL_DIR",
+    Path.home() / ".cache" / "personal-music-score-creator",
+)).expanduser()
 SOURCE = CACHE / "upstream" / "SoulX-Singer"
 MODEL = CACHE / "models" / "SoulX-Singer"
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Generate singing audio with SoulX-Singer.")
-    p.add_argument("--prompt-wav", required=True, help="Rights-cleared reference singing clip")
-    p.add_argument("--prompt-metadata", required=True, help="Upstream-preprocessed prompt JSON")
-    p.add_argument("--target-metadata", required=True, help="Lyrics/phonemes/timing/note JSON")
+    p.add_argument("--prompt-wav", required=True, help="Reference singing audio with permission to use")
+    p.add_argument("--prompt-metadata", required=True, help="Prompt JSON produced by upstream preprocessing")
+    p.add_argument("--target-metadata", required=True, help="Target lyrics/phonemes/timing/notes JSON")
     p.add_argument("--output-dir", default="./outputs")
+    p.add_argument("--checkpoint", choices=("model-mf.pt", "model.pt"), default="model-mf.pt")
     p.add_argument("--control", choices=("score", "melody"), default="score")
-    p.add_argument("--device", default=None, help="Defaults to CUDA when available, otherwise CPU")
+    p.add_argument("--device", default=None, help="cuda or cpu; auto-detected by default")
     p.add_argument("--pitch-shift", type=int, default=0)
     p.add_argument("--fp16", action="store_true")
     args = p.parse_args()
@@ -28,10 +32,13 @@ def main() -> int:
     inference = SOURCE / "cli" / "inference.py"
     config = SOURCE / "soulxsinger" / "config" / "soulxsinger.yaml"
     phoneset = SOURCE / "soulxsinger" / "utils" / "phoneme" / "phone_set.json"
-    checkpoint = MODEL / "model.pt"
-    for required in (inference, config, phoneset, checkpoint, Path(args.prompt_wav), Path(args.prompt_metadata), Path(args.target_metadata)):
-        if not required.exists():
-            raise FileNotFoundError(f"Required file not found: {required}")
+    checkpoint = MODEL / args.checkpoint
+    required = [inference, config, phoneset, checkpoint,
+                Path(args.prompt_wav), Path(args.prompt_metadata), Path(args.target_metadata)]
+    missing = [str(x) for x in required if not x.is_file()]
+    if missing:
+        raise FileNotFoundError("Missing required files:\n- " + "\n- ".join(missing)
+                                + "\nRun scripts/install_soulx.py and prepare upstream metadata first.")
 
     device = args.device
     if device is None:
@@ -40,8 +47,15 @@ def main() -> int:
             device = "cuda" if torch.cuda.is_available() else "cpu"
         except Exception:
             device = "cpu"
-    if device.startswith("cuda") and args.fp16 is False:
-        print("Tip: pass --fp16 for lower-memory CUDA inference when supported.")
+    if device.startswith("cuda"):
+        try:
+            import torch
+            if not torch.cuda.is_available():
+                raise RuntimeError("CUDA was requested but PyTorch cannot see a CUDA device.")
+        except ImportError as exc:
+            raise RuntimeError("PyTorch is not installed; install upstream requirements first.") from exc
+    elif args.fp16:
+        raise SystemExit("--fp16 is only supported for CUDA inference.")
 
     env = os.environ.copy()
     env["PYTHONPATH"] = str(SOURCE) + os.pathsep + env.get("PYTHONPATH", "")
@@ -62,10 +76,18 @@ def main() -> int:
     if args.fp16:
         cmd.append("--fp16")
     subprocess.run(cmd, check=True, cwd=SOURCE, env=env)
+
     output = Path(args.output_dir).resolve() / "generated.wav"
-    if not output.exists() or output.stat().st_size == 0:
-        raise RuntimeError("SoulX-Singer inference exited without a non-empty generated.wav")
-    print(f"SUCCESS: {output}")
+    if not output.is_file() or output.stat().st_size <= 44:
+        raise RuntimeError("Inference did not produce a valid, non-empty WAV file.")
+    try:
+        import soundfile as sf
+        info = sf.info(str(output))
+        if info.frames <= 0 or info.samplerate != 24000:
+            raise RuntimeError(f"Unexpected WAV output: {info}")
+        print(f"SUCCESS: {output} ({info.duration:.2f}s, {info.samplerate} Hz)")
+    except ImportError:
+        print(f"SUCCESS: {output} (install soundfile to inspect audio metadata)")
     return 0
 
 
