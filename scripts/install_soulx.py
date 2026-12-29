@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Download the official SoulX-Singer source and model assets into a user cache."""
+"""Install SoulX-Singer locally. Large optional preprocessing assets are opt-in."""
 from __future__ import annotations
 
 import argparse
 import os
+import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
 
-ROOT = Path(__file__).resolve().parents[1]
-CACHE = Path(os.environ.get("PERSONAL_MUSIC_MODEL_DIR", Path.home() / ".cache" / "personal-music-score-creator"))
+CACHE = Path(os.environ.get(
+    "PERSONAL_MUSIC_MODEL_DIR",
+    Path.home() / ".cache" / "personal-music-score-creator",
+)).expanduser()
 SOURCE = CACHE / "upstream" / "SoulX-Singer"
 MODEL = CACHE / "models" / "SoulX-Singer"
 PREPROCESS = CACHE / "models" / "SoulX-Singer-Preprocess"
@@ -24,43 +28,55 @@ def run(cmd: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--skip-deps", action="store_true", help="Do not install upstream Python requirements")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-preprocess", action="store_true",
+                        help="Also download the large transcription/separation models (several GB).")
+    parser.add_argument("--skip-deps", action="store_true",
+                        help="Do not install upstream Python requirements.")
+    parser.add_argument("--checkpoint", choices=("model-mf.pt", "model.pt"),
+                        default="model-mf.pt",
+                        help="MeanFlow checkpoint (recommended) or original checkpoint.")
     args = parser.parse_args()
 
+    if sys.version_info < (3, 10) or sys.version_info >= (3, 12):
+        raise SystemExit("Use Python 3.10 or 3.11 in a dedicated environment.")
+    if shutil.which("git") is None:
+        raise SystemExit("Git is required. Install Git and retry.")
     CACHE.mkdir(parents=True, exist_ok=True)
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
-    MODEL.parent.mkdir(parents=True, exist_ok=True)
+    MODEL.mkdir(parents=True, exist_ok=True)
 
     if not SOURCE.exists():
         run(["git", "clone", "--depth", "1", REPO_URL, str(SOURCE)])
-    else:
-        print(f"Using existing upstream source: {SOURCE}")
+    elif not (SOURCE / "cli" / "inference.py").exists():
+        raise SystemExit(f"Existing source directory is incomplete: {SOURCE}. Move it aside and retry.")
 
+    print(f"Platform: {platform.platform()}")
+    print("Note: upstream requirements include heavyweight platform-sensitive packages.")
+    print("On Windows, use the official Loxi Singer Studio desktop release if dependency installation fails.")
     if not args.skip_deps:
         run([sys.executable, "-m", "pip", "install", "-r", str(SOURCE / "requirements.txt")])
 
-    print("Downloading SoulX-Singer checkpoint and configuration...")
-    snapshot_download(repo_id="Soul-AILab/SoulX-Singer", local_dir=str(MODEL))
-    print("Downloading official preprocessing assets...")
-    snapshot_download(repo_id="Soul-AILab/SoulX-Singer-Preprocess", local_dir=str(PREPROCESS))
+    print(f"Downloading {args.checkpoint} (about 2.8 GB)...")
+    snapshot_download(
+        repo_id="Soul-AILab/SoulX-Singer",
+        local_dir=str(MODEL),
+        allow_patterns=[args.checkpoint],
+    )
+    checkpoint = MODEL / args.checkpoint
+    if not checkpoint.is_file():
+        raise FileNotFoundError(f"Checkpoint download did not produce {checkpoint}")
 
-    checkpoint = MODEL / "model.pt"
-    if not checkpoint.exists():
-        candidates = list(MODEL.rglob("model.pt"))
-        if candidates:
-            checkpoint = candidates[0]
-    if not checkpoint.exists():
-        raise FileNotFoundError(
-            f"Downloaded model but could not find model.pt under {MODEL}. "
-            "Inspect the upstream repository layout before inference."
-        )
+    if args.with_preprocess:
+        print("Downloading optional preprocessing assets (several GB)...")
+        snapshot_download(repo_id="Soul-AILab/SoulX-Singer-Preprocess",
+                          local_dir=str(PREPROCESS))
 
-    print("\nSoulX-Singer assets are installed.")
+    print("\nModel checkpoint downloaded.")
     print(f"Source: {SOURCE}")
-    print(f"Model: {MODEL}")
-    print(f"Preprocess assets: {PREPROCESS}")
-    print("Next: prepare reference/target metadata, then run adapters/soulx_singer.py.")
+    print(f"Checkpoint: {checkpoint}")
+    print(f"Preprocess assets: {'downloaded' if args.with_preprocess else 'not downloaded (opt-in)'}")
+    print("Next: run the adapter with a reference WAV and upstream-format metadata JSON.")
     return 0
 
 
