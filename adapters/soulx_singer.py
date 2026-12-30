@@ -18,15 +18,17 @@ MODEL = CACHE / "models" / "SoulX-Singer"
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Generate singing audio with SoulX-Singer.")
-    p.add_argument("--prompt-wav", required=True, help="Reference singing audio with permission to use")
-    p.add_argument("--prompt-metadata", required=True, help="Prompt JSON produced by upstream preprocessing")
-    p.add_argument("--target-metadata", required=True, help="Target lyrics/phonemes/timing/notes JSON")
+    p.add_argument("--prompt-wav", required=True)
+    p.add_argument("--prompt-metadata", required=True)
+    p.add_argument("--target-metadata", required=True)
     p.add_argument("--output-dir", default="./outputs")
     p.add_argument("--checkpoint", choices=("model-mf.pt", "model.pt"), default="model-mf.pt")
     p.add_argument("--control", choices=("score", "melody"), default="score")
-    p.add_argument("--device", default=None, help="cuda or cpu; auto-detected by default")
+    p.add_argument("--device", default=None)
     p.add_argument("--pitch-shift", type=int, default=0)
     p.add_argument("--fp16", action="store_true")
+    p.add_argument("--private-mode", action="store_true",
+                   help="Force offline model loading and disable common telemetry.")
     args = p.parse_args()
 
     inference = SOURCE / "cli" / "inference.py"
@@ -37,8 +39,7 @@ def main() -> int:
                 Path(args.prompt_wav), Path(args.prompt_metadata), Path(args.target_metadata)]
     missing = [str(x) for x in required if not x.is_file()]
     if missing:
-        raise FileNotFoundError("Missing required files:\n- " + "\n- ".join(missing)
-                                + "\nRun scripts/install_soulx.py and prepare upstream metadata first.")
+        raise FileNotFoundError("Missing required files:\n- " + "\n- ".join(missing))
 
     device = args.device
     if device is None:
@@ -48,17 +49,23 @@ def main() -> int:
         except Exception:
             device = "cpu"
     if device.startswith("cuda"):
-        try:
-            import torch
-            if not torch.cuda.is_available():
-                raise RuntimeError("CUDA was requested but PyTorch cannot see a CUDA device.")
-        except ImportError as exc:
-            raise RuntimeError("PyTorch is not installed; install upstream requirements first.") from exc
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but PyTorch cannot see a CUDA device.")
     elif args.fp16:
         raise SystemExit("--fp16 is only supported for CUDA inference.")
 
     env = os.environ.copy()
     env["PYTHONPATH"] = str(SOURCE) + os.pathsep + env.get("PYTHONPATH", "")
+    if args.private_mode:
+        env.update({
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "HF_DATASETS_OFFLINE": "1",
+            "DO_NOT_TRACK": "1",
+            "HF_HUB_DISABLE_TELEMETRY": "1",
+            "WANDB_DISABLED": "true",
+        })
     cmd = [
         sys.executable, str(inference),
         "--device", device,
