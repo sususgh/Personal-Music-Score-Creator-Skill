@@ -1,14 +1,25 @@
 # Personal Music Score Creator Skill
 
-An independent, local-first music score and singing-creation Skill. The default singing backend is **SoulX-Singer** (Apache-2.0). Local inference does not require a paid API key or recurring AI subscription.
+An independent, local-first music score and singing-creation Skill. The default singing backend is **SoulX-Singer**. Local inference does not require a paid API key, music-platform membership, or recurring AI subscription.
+
+## Private Studio Mode
+
+Private Studio is the default workflow:
+- After setup, singing inference uses locally cached code, model weights, MIDI, reference audio and metadata.
+- The singing scripts set common Hugging Face/Transformers offline flags and disable common model telemetry.
+- Generated WAV files and intermediate score metadata are written to the selected local output folder.
+- This repository implements no automatic song upload, public posting, cloud inference, or account sign-in.
+- Use `--allow-network` only if you intentionally need network access during inference.
+
+**Important distinction:** the first installation needs an internet connection to obtain the model and upstream source. Once those assets and Python dependencies are installed, verify the cache and run inference offline.
 
 ## What is integrated
 
-- SoulX-Singer MeanFlow singing checkpoint, fetched and cached automatically during setup (about 2.8 GB).
-- Official upstream inference code and configuration.
-- A one-command MIDI-with-lyrics to singing-WAV pipeline.
-- Mandarin, English and Cantonese support inherited from the upstream model.
-- Local WAV output. MP3 export can be added with a local encoder.
+- SoulX-Singer MeanFlow singing checkpoint, fetched and cached during setup.
+- Official upstream inference source and configuration.
+- A MIDI-with-lyrics to singing-WAV pipeline.
+- Mandarin, English and Cantonese options inherited from the upstream model.
+- Local WAV output. MP3 export and automatic accompaniment are planned follow-on modules, not yet validated end-to-end.
 
 ## Install
 
@@ -21,15 +32,21 @@ python -m pip install -U pip huggingface_hub
 python scripts/install_soulx.py
 ```
 
-The installer clones the official inference source and downloads the default `model-mf.pt` checkpoint (~2.8 GB). The original checkpoint can be selected with `--checkpoint model.pt`. The optional transcription/separation model pack is several GB and can be added with `--with-preprocess`.
+The installer clones the official inference source and downloads the default `model-mf.pt` checkpoint. The optional transcription/separation model pack is several GB and can be added with `--with-preprocess`.
 
-If the dependency install fails on Windows, use the official [Loxi Singer Studio desktop release](https://github.com/Soul-AILab/SoulX-Singer/releases/latest), which runs locally on Windows/macOS/Linux. No paid inference API is involved.
+After setup, verify offline readiness:
 
-## Make it sing
+```powershell
+python scripts/install_soulx.py --offline
+```
+
+If dependency installation fails on Windows, try the official [Loxi Singer Studio desktop release](https://github.com/Soul-AILab/SoulX-Singer/releases/latest), which is a local desktop alternative. Its installation and singing workflow must be validated separately.
+
+## Make it sing locally
 
 Prepare:
 1. A MIDI file containing lyric events (one lyric syllable/token per note).
-2. A reference singing WAV you have permission to use.
+2. A reference singing WAV you are authorized to use.
 3. Prompt metadata generated for that exact WAV by the upstream preprocessing pipeline.
 
 Then run:
@@ -43,21 +60,27 @@ python scripts/sing_midi.py `
   --output-dir .\\outputs
 ```
 
-The script uses the official upstream MIDI parser to convert lyric events, pitches and note timing into the metadata format required by SoulX-Singer, then invokes the model. Output: `outputs/generated.wav` (24 kHz).
+Private/offline mode is enabled by default. To explicitly permit network access during inference, pass `--allow-network`. Output target: `outputs/generated.wav` (expected 24 kHz).
 
-To prepare prompt metadata, install the optional preprocessing dependencies/models and run the upstream preprocessing pipeline on the reference WAV with vocal separation disabled. The resulting metadata must correspond to the same reference audio. Never pair metadata from a different recording.
+## Current input limitation
 
-## Important input limitation
+SoulX-Singer is a singing synthesis model, not a complete text-to-song composer. Lyrics alone do not define a melody. To sing a song accurately, provide a lyric-annotated MIDI/score or a melody that can be converted into MIDI. Prompt metadata must match the supplied reference WAV. The workflow must not claim success until local inference creates a valid WAV.
 
-SoulX-Singer is a singing synthesis model, not a text-to-song composer. Lyrics alone do not define a melody. To sing a song accurately, provide a lyric-annotated MIDI/MusicXML-derived score or a melody/score that can be converted into MIDI. The skill must not claim to have generated audio until the local inference process has created a valid WAV.
+## Roadmap
+
+- Automatic song/score source discovery with lawful source selection.
+- Audio-to-MIDI / melody transcription and lyric alignment.
+- MusicXML and printable five-line staff PDF with lyrics.
+- Local accompaniment generation, mixing and MP3 export.
+- A guided Windows setup that detects CPU/GPU, disk space and model compatibility.
 
 ## Cost, privacy and rights
 
-- No paid API key or per-song cloud inference charge.
-- Model weights are downloaded once and reused locally.
-- Disk space, electricity and local hardware are still required. CUDA GPU is recommended; CPU generation can be very slow.
-- Audio is generated locally by the model.
-- Use only voice references with consent and respect rights in lyrics, compositions, arrangements and recordings.
+- No paid API key, per-song cloud inference charge, or platform membership is required by this Skill.
+- Model weights are downloaded once and reused locally; disk space, electricity and local hardware are still required.
+- Local-only inference is the default. Offline flags reduce accidental network access, but cannot prove that every third-party dependency is incapable of networking. For strict isolation, disconnect the computer from the internet or use an OS firewall after setup.
+- Use voice references with consent. Personal/private use and public distribution are legally different, but private use is not a blanket exemption from every copyright rule; follow the law where you live.
+- This tool does not automatically publish or upload generated songs.
 
 ## Upstream
 
