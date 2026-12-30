@@ -11,15 +11,21 @@ Private Studio is the default workflow:
 - This repository implements no automatic song upload, public posting, cloud inference, or account sign-in.
 - Use `--allow-network` only if you intentionally need network access during inference.
 
-**Important distinction:** the first installation needs an internet connection to obtain the model and upstream source. Once those assets and Python dependencies are installed, verify the cache and run inference offline.
+First-time setup needs internet access to obtain the model and upstream source. Once those assets and Python dependencies are installed, verify the cache and run inference offline.
 
-## What is integrated
+## Natural-language song requests
 
-- SoulX-Singer MeanFlow singing checkpoint, fetched and cached during setup.
-- Official upstream inference source and configuration.
-- A MIDI-with-lyrics to singing-WAV pipeline.
-- Mandarin, English and Cantonese options inherited from the upstream model.
-- Local WAV output. MP3 export and automatic accompaniment are planned follow-on modules, not yet validated end-to-end.
+The planned user experience is: name a song, choose a broad style atmosphere, and request a private local result. The workflow distinguishes:
+- **Cover:** preserve a supplied melody/score and lyric alignment. It needs a lyric file, lyric-annotated MIDI, reference singing WAV and matching prompt metadata.
+- **Original:** create a new composition brief using a broad atmosphere such as bright fantasy-adventure anime, orchestral folk, or piano ballad. It must not be presented as the named song's original melody.
+
+Create and validate a local project manifest:
+
+```powershell
+python scripts/create_song_request.py --title "让风告诉你" --mode cover --style genshin-anime --lyrics-file .\\lyrics.txt --midi .\\song.mid --prompt-wav .\\reference.wav --prompt-metadata .\\reference.json --output-dir .\\private-song-project
+```
+
+This helper validates files and writes `song_request.json`; it does not pretend to generate audio. The current singer still requires lyric-annotated MIDI and matching reference metadata. See [the song request workflow](docs/SONG_REQUEST_WORKFLOW.md).
 
 ## Install
 
@@ -40,47 +46,29 @@ After setup, verify offline readiness:
 python scripts/install_soulx.py --offline
 ```
 
-If dependency installation fails on Windows, try the official [Loxi Singer Studio desktop release](https://github.com/Soul-AILab/SoulX-Singer/releases/latest), which is a local desktop alternative. Its installation and singing workflow must be validated separately.
+If dependency installation fails on Windows, try the official [Loxi Singer Studio desktop release](https://github.com/Soul-AILab/SoulX-Singer/releases/latest), a separate local desktop alternative.
 
 ## Make it sing locally
 
-Prepare:
-1. A MIDI file containing lyric events (one lyric syllable/token per note).
-2. A reference singing WAV you are authorized to use.
-3. Prompt metadata generated for that exact WAV by the upstream preprocessing pipeline.
-
-Then run:
+Prepare a lyric-annotated MIDI file, a reference singing WAV you are authorized to use, and metadata produced for that exact WAV by upstream preprocessing. Then:
 
 ```powershell
-python scripts/sing_midi.py `
-  --midi .\\song_with_lyrics.mid `
-  --prompt-wav .\\voice_reference.wav `
-  --prompt-metadata .\\voice_reference.json `
-  --language Mandarin `
-  --output-dir .\\outputs
+python scripts/sing_midi.py --midi .\\song_with_lyrics.mid --prompt-wav .\\voice_reference.wav --prompt-metadata .\\voice_reference.json --language Mandarin --output-dir .\\outputs
 ```
 
-Private/offline mode is enabled by default. To explicitly permit network access during inference, pass `--allow-network`. Output target: `outputs/generated.wav` (expected 24 kHz).
+Private/offline mode is enabled by default. Output target: `outputs/generated.wav` (expected 24 kHz).
 
-## Current input limitation
+## Current limitations and roadmap
 
-SoulX-Singer is a singing synthesis model, not a complete text-to-song composer. Lyrics alone do not define a melody. To sing a song accurately, provide a lyric-annotated MIDI/score or a melody that can be converted into MIDI. Prompt metadata must match the supplied reference WAV. The workflow must not claim success until local inference creates a valid WAV.
-
-## Roadmap
-
-- Automatic song/score source discovery with lawful source selection.
-- Audio-to-MIDI / melody transcription and lyric alignment.
-- MusicXML and printable five-line staff PDF with lyrics.
-- Local accompaniment generation, mixing and MP3 export.
-- A guided Windows setup that detects CPU/GPU, disk space and model compatibility.
+SoulX-Singer is a singing synthesis model, not a complete text-to-song composer. A song title or lyrics alone do not define its exact melody. Automatic song discovery, audio-to-MIDI transcription, lyric alignment, MusicXML/PDF score export, accompaniment generation and MP3 export remain to be implemented and validated. No claim of successful singing is valid until a real WAV is generated and played on the target machine.
 
 ## Cost, privacy and rights
 
 - No paid API key, per-song cloud inference charge, or platform membership is required by this Skill.
 - Model weights are downloaded once and reused locally; disk space, electricity and local hardware are still required.
-- Local-only inference is the default. Offline flags reduce accidental network access, but cannot prove that every third-party dependency is incapable of networking. For strict isolation, disconnect the computer from the internet or use an OS firewall after setup.
-- Use voice references with consent. Personal/private use and public distribution are legally different, but private use is not a blanket exemption from every copyright rule; follow the law where you live.
-- This tool does not automatically publish or upload generated songs.
+- Offline flags reduce accidental network access but cannot prove every dependency is incapable of networking. For strict isolation, disconnect the computer or use an OS firewall after setup.
+- Use voice references with consent. Private listening and public distribution are different legal situations, but private use is not a blanket exemption from every copyright rule.
+- The tool does not automatically publish or upload generated songs.
 
 ## Upstream
 
