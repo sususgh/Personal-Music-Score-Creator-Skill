@@ -1,37 +1,63 @@
 ---
 name: Personal-Music-Score-Creator
-description: Create local singing audio and scores from user-provided song materials, with private offline inference by default.
+description: Universal local-first music understanding, score conversion and AI singing workflow for many songs, instruments and notation formats.
 ---
 
 # Personal Music Score Creator
 
-## Default operating mode: Private Studio
+## Mission
 
-Keep song materials, lyrics, scores, reference recordings, metadata and generated audio local. Do not upload, publish, or call cloud inference by default. First-time setup requires internet to download the local model and dependencies; subsequent inference uses offline model-loading flags.
+Support a broad range of songs and notation workflows: pop, anime/game music, classical, folk, rock, film scores and user compositions. Do not claim perfect recognition of every recording. Use confidence scores and a correction step for uncertain transcription.
 
-## Natural-language request handling
+## Input types
 
-When the user says something like "Make [song title] in a [broad style] and save it for my private listening":
-1. Identify whether the user wants a cover or a new original song.
-2. For a cover, preserve the supplied score's melody, rhythm and lyric alignment. Ask for or locate permitted source materials; a title alone is insufficient to reconstruct exact lyrics and melody.
-3. For an original, create a new composition brief from broad musical traits. A style preset such as `genshin-anime` means bright fantasy-adventure anime atmosphere, cinematic strings/woodwinds, folk-inspired colors and sparkling piano; do not copy a particular soundtrack, recording or protected arrangement.
-4. Create a local project manifest with `scripts/create_song_request.py`.
-5. Do not claim audio exists until the local singing engine has created a valid playable WAV.
+- MIDI and karaoke MIDI
+- MusicXML/MXL
+- Audio recordings (WAV/FLAC/MP3) through optional transcription/separation models
+- Score images/PDF through future OMR integration
+- User-provided lyrics and song titles as metadata/source-discovery requests
 
-## Cover inputs
+A title or lyric text alone cannot reveal exact melody, rhythm, harmony or full score. For protected lyrics and scores, use user-provided materials or sources whose terms permit the intended use; do not fabricate missing content.
 
-The current SoulX-Singer pipeline requires:
-- UTF-8 lyrics file
-- lyric-annotated MIDI
-- reference singing WAV
-- matching prompt metadata JSON from upstream preprocessing
+## Score workflow
 
-The current integration does not yet automatically discover a song, extract a complete score from a recording, recreate an original instrumental master, or produce accompaniment/MP3. Explain missing steps honestly.
+1. Ingest and validate source files.
+2. Prefer MIDI/MusicXML when available.
+3. For audio, separate sources where appropriate, transcribe notes and rhythm, and mark uncertain passages for user review.
+4. Align supplied lyrics to note events; do not guess syllable-to-note timing.
+5. Normalize to an editable score representation.
+6. Export MusicXML and MIDI; render printable PDF using MuseScore.
+7. Create instrument-specific arrangements only when the notes/ranges/voicing are actually arranged and validated.
 
-## Singing engine
+## Current score exporter
 
-Use SoulX-Singer locally. Run `scripts/install_soulx.py` for first-time setup and `scripts/install_soulx.py --offline` to verify cached resources. Run `scripts/sing_midi.py` with the required inputs to generate a vocal WAV.
+Install: `python -m pip install -e ".[score]"`
 
-## Rights and quality
+MIDI to MusicXML:
+`python scripts/export_score.py --midi song.mid --output-dir score-output`
 
-Process user-provided or appropriately sourced materials. Do not fabricate missing lyrics, notes, metadata or output files. Private listening and public distribution differ, but private use is not a universal copyright exemption. Use voice references with consent.
+MIDI to MusicXML and PDF (MuseScore must be installed):
+`python scripts/export_score.py --midi song.mid --output-dir score-output --pdf`
+
+This first exporter preserves existing MIDI parts. It does not automatically create a two-hand piano accompaniment, violin arrangement, jianpu or accurate transcription from audio.
+
+## Instrument targets
+
+- Piano grand staff, two-hand arrangement
+- Violin and other treble-clef solo parts
+- Guitar/bass tablature and chord symbols
+- Vocal melody staff with lyrics
+- Multi-instrument ensemble score and extracted parts
+- Numbered notation (jianpu) as a future module
+
+## Private Studio
+
+Keep source audio, lyrics, scores, metadata and generated output local. Do not upload or publish by default. Initial model/dependency downloads may require internet. After setup, use local models and offline flags. For strict isolation, use OS firewall or disconnect networking.
+
+## Local singing
+
+SoulX-Singer requires lyric-aligned MIDI/score data, a reference singing WAV and matching prompt metadata. Use the existing local adapter. Do not claim a vocal file exists until a valid playable WAV has been generated.
+
+## Accuracy, privacy and rights
+
+Do not invent notes, lyrics, missing measures or instrument arrangements. Report confidence and ask for review when uncertain. Use reference voices with consent. Private listening differs from public distribution, but private use is not a universal copyright exemption.
