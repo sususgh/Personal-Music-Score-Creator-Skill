@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install SoulX-Singer locally. Large optional preprocessing assets are opt-in."""
+"""Install SoulX-Singer locally; --offline verifies an existing installation."""
 from __future__ import annotations
 
 import argparse
@@ -33,15 +33,30 @@ def main() -> int:
                         help="Also download the large transcription/separation models (several GB).")
     parser.add_argument("--skip-deps", action="store_true",
                         help="Do not install upstream Python requirements.")
+    parser.add_argument("--offline", action="store_true",
+                        help="Do not access the network; verify that source and model are already cached.")
     parser.add_argument("--checkpoint", choices=("model-mf.pt", "model.pt"),
-                        default="model-mf.pt",
-                        help="MeanFlow checkpoint (recommended) or original checkpoint.")
+                        default="model-mf.pt")
     args = parser.parse_args()
 
     if sys.version_info < (3, 10) or sys.version_info >= (3, 12):
         raise SystemExit("Use Python 3.10 or 3.11 in a dedicated environment.")
-    if shutil.which("git") is None:
+    if not args.offline and shutil.which("git") is None:
         raise SystemExit("Git is required. Install Git and retry.")
+    if args.offline:
+        required = [SOURCE / "cli" / "inference.py", MODEL / args.checkpoint]
+        if args.with_preprocess:
+            required.append(PREPROCESS)
+        missing = [str(p) for p in required if not p.exists()]
+        if missing:
+            raise SystemExit("Offline verification failed; missing cached resources:\n- " +
+                             "\n- ".join(missing) +
+                             "\nRun the installer online once, then retry --offline.")
+        print("OFFLINE READY: cached source and model found; no network access requested.")
+        for item in required:
+            print(item)
+        return 0
+
     CACHE.mkdir(parents=True, exist_ok=True)
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
     MODEL.mkdir(parents=True, exist_ok=True)
@@ -57,21 +72,16 @@ def main() -> int:
     if not args.skip_deps:
         run([sys.executable, "-m", "pip", "install", "-r", str(SOURCE / "requirements.txt")])
 
-    print(f"Downloading {args.checkpoint} (about 2.8 GB)...")
-    snapshot_download(
-        repo_id="Soul-AILab/SoulX-Singer",
-        local_dir=str(MODEL),
-        allow_patterns=[args.checkpoint],
-    )
+    print(f"Downloading {args.checkpoint}...")
+    snapshot_download(repo_id="Soul-AILab/SoulX-Singer",
+                      local_dir=str(MODEL), allow_patterns=[args.checkpoint])
     checkpoint = MODEL / args.checkpoint
     if not checkpoint.is_file():
         raise FileNotFoundError(f"Checkpoint download did not produce {checkpoint}")
 
     if args.with_preprocess:
-        print("Installing optional preprocessing dependencies...")
         run([sys.executable, "-m", "pip", "install", "-r",
              str(SOURCE / "preprocess" / "requirements.txt")])
-        print("Downloading optional preprocessing assets (several GB)...")
         snapshot_download(repo_id="Soul-AILab/SoulX-Singer-Preprocess",
                           local_dir=str(PREPROCESS))
 
@@ -79,7 +89,7 @@ def main() -> int:
     print(f"Source: {SOURCE}")
     print(f"Checkpoint: {checkpoint}")
     print(f"Preprocess assets: {'downloaded' if args.with_preprocess else 'not downloaded (opt-in)'}")
-    print("Next: run the adapter with a reference WAV and upstream-format metadata JSON.")
+    print("After setup, verify offline readiness with: python scripts/install_soulx.py --offline")
     return 0
 
 
