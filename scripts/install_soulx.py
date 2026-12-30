@@ -68,6 +68,9 @@ def main() -> int:
         raise FileNotFoundError(f"Checkpoint download did not produce {checkpoint}")
 
     if args.with_preprocess:
+        print("Installing optional preprocessing dependencies...")
+        run([sys.executable, "-m", "pip", "install", "-r",
+             str(SOURCE / "preprocess" / "requirements.txt")])
         print("Downloading optional preprocessing assets (several GB)...")
         snapshot_download(repo_id="Soul-AILab/SoulX-Singer-Preprocess",
                           local_dir=str(PREPROCESS))
