@@ -1,46 +1,37 @@
 ---
 name: Personal-Music-Score-Creator
-description: Create music scores and generate real singing audio with a locally installed singing model, with private offline inference by default and no paid inference API.
+description: Create local singing audio and scores from user-provided song materials, with private offline inference by default.
 ---
 
 # Personal Music Score Creator
 
 ## Default operating mode: Private Studio
 
-Treat the user's computer as a private music workspace. Do not upload songs, lyrics, reference recordings, generated vocals, scores or intermediate metadata. Do not call cloud inference APIs or require a music-platform membership. The included scripts implement local inference only.
+Keep song materials, lyrics, scores, reference recordings, metadata and generated audio local. Do not upload, publish, or call cloud inference by default. First-time setup requires internet to download the local model and dependencies; subsequent inference uses offline model-loading flags.
 
-The first setup requires internet access to download the model, upstream source and dependencies. After setup, run `python scripts/install_soulx.py --offline` to verify that the source and checkpoint are cached. During singing, offline model-loading flags and common telemetry opt-outs are enabled by default. For strict network isolation, recommend disconnecting the machine or applying an OS firewall; environment flags alone cannot guarantee that every dependency is network-incapable.
+## Natural-language request handling
 
-## Required behavior
+When the user says something like "Make [song title] in a [broad style] and save it for my private listening":
+1. Identify whether the user wants a cover or a new original song.
+2. For a cover, preserve the supplied score's melody, rhythm and lyric alignment. Ask for or locate permitted source materials; a title alone is insufficient to reconstruct exact lyrics and melody.
+3. For an original, create a new composition brief from broad musical traits. A style preset such as `genshin-anime` means bright fantasy-adventure anime atmosphere, cinematic strings/woodwinds, folk-inspired colors and sparkling piano; do not copy a particular soundtrack, recording or protected arrangement.
+4. Create a local project manifest with `scripts/create_song_request.py`.
+5. Do not claim audio exists until the local singing engine has created a valid playable WAV.
 
-When the user asks to sing, generate actual singing audio using SoulX-Singer. Do not substitute spoken TTS, song analysis or a text description. Never claim a song is generated until a valid local audio file exists.
+## Cover inputs
 
-## Integrated engine
+The current SoulX-Singer pipeline requires:
+- UTF-8 lyrics file
+- lyric-annotated MIDI
+- reference singing WAV
+- matching prompt metadata JSON from upstream preprocessing
 
-SoulX-Singer is the default local engine. The installer fetches its official source and MeanFlow checkpoint into a local cache. No paid inference API, API key or platform subscription is required.
+The current integration does not yet automatically discover a song, extract a complete score from a recording, recreate an original instrumental master, or produce accompaniment/MP3. Explain missing steps honestly.
 
-## Setup
+## Singing engine
 
-1. Use Python 3.10 or 3.11 in a dedicated environment.
-2. Run `python scripts/install_soulx.py`.
-3. Ensure upstream dependencies install successfully.
-4. Verify cached assets with `python scripts/install_soulx.py --offline`.
-5. On Windows, if the research stack fails to install, the official Loxi Singer Studio desktop release is a separate local alternative; do not claim it is integrated into this Skill without testing.
+Use SoulX-Singer locally. Run `scripts/install_soulx.py` for first-time setup and `scripts/install_soulx.py --offline` to verify cached resources. Run `scripts/sing_midi.py` with the required inputs to generate a vocal WAV.
 
-## Singing workflow
+## Rights and quality
 
-Use `scripts/sing_midi.py`:
-- Input: MIDI with lyric events, a reference singing WAV, and metadata produced by upstream preprocessing for that exact WAV.
-- The script converts the lyric MIDI to SoulX-Singer metadata using the official upstream MIDI parser.
-- It invokes the local singing model in private/offline mode by default.
-- Output: `generated.wav` in the selected output directory.
-
-If the user supplies only lyrics, explain that a melody/score is also needed. If the user supplies a recording as a melody reference, use a suitable local transcription workflow to extract and review lyrics/notes, then create/correct a MIDI score. Never fabricate a completed audio file.
-
-## Quality, privacy and rights
-
-- Prefer the MeanFlow checkpoint; use CUDA when available. CPU inference may be slow.
-- Use a reference voice only with consent.
-- Private, non-public use differs from public distribution, but is not a universal copyright exemption. Explain practical distinctions without treating a paid membership as a technical prerequisite.
-- No automatic upload or publishing function is implemented.
-- A workflow is not fully validated until a real WAV is generated and played on the target machine.
+Process user-provided or appropriately sourced materials. Do not fabricate missing lyrics, notes, metadata or output files. Private listening and public distribution differ, but private use is not a universal copyright exemption. Use voice references with consent.
